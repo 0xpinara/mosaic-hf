@@ -65,7 +65,7 @@ The photo tiles are already in `tiles/`. To make them again from `examples/`, ru
 python app.py            # then open http://localhost:7860
 ```
 
-Upload an image or click an example. Then pick the grid size (8 to 128 tiles along the long side), the tile set (LEGO bricks, Flat colors, Dots, ASCII, Photo tiles) and the number of colors k. The app shows the resized original, the segmented view and the mosaic, with MSE, SSIM and **the time of every step**. The checkbox *Also time the Lab 1 code* runs the old code on the same input, for a side-by-side timing. For Photo tiles it times both the Lab 1 loop version (the baseline) against Lab 8 on the same work, and the vectorized Lab 1 code against the full Lab 8 pipeline.
+The page opens with the first example. Upload an image or pick the grid size (8 to 128 tiles along the long side), the tile set (LEGO bricks, Flat colors, Dots, ASCII, Photo tiles) and the number of colors k, then click **Make mosaic**. The app shows the resized original, the segmented view and the mosaic, with MSE, SSIM and **the time of every step**. The examples are made once at startup, so clicking one is instant. The checkbox *Also time the Lab 1 code* runs the old code on the same input, for a side-by-side timing. For Photo tiles it times both the Lab 1 loop version (the baseline) against Lab 8 on the same work, and the vectorized Lab 1 code against the full Lab 8 pipeline. Both versions use tiles made at startup, so both are timed warm. On the live demo (Hugging Face ZeroGPU), every new mosaic uses a little of the visitor's daily ZeroGPU quota, and logged-in users get more.
 
 **Python API** (the interface from the handout):
 

@@ -28,9 +28,9 @@ from mosaic_generator.utils import list_image_files
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 HERE = Path(__file__).resolve().parent
 
-try:  # Hugging Face ZeroGPU only starts apps that have a @spaces.GPU function
+try:  # Hugging Face ZeroGPU runs each request in a GPU worker and needs a @spaces.GPU function
     import spaces
-    zero_gpu = spaces.GPU(duration=10)   # no effect on CPU hardware or locally
+    zero_gpu = spaces.GPU(duration=5)    # a request takes well under 5 s; no effect off ZeroGPU
 except ImportError:
     def zero_gpu(fn: Callable) -> Callable:
         """Run without the spaces package (plain local install).
@@ -56,15 +56,24 @@ CELL_SIZES = sorted({config.WORK_SIZE // n for n in
                      range(config.APP_GRID_MIN, config.APP_GRID_MAX + 1, config.APP_GRID_STEP)})
 for _side in CELL_SIZES:
     TILES.tiles((_side, _side))
+STARTUP_SECONDS = perf_counter() - _t0
 EXAMPLE_FILES = list_image_files(config.EXAMPLES_DIR, (".jpg", ".jpeg", ".png"))
 EXAMPLE_NAMES = {p.name for p in EXAMPLE_FILES}
 THUMBNAILS = {p.stem: thumbnail(load_image(p)) for p in EXAMPLE_FILES}   # spot copies of examples
-STARTUP_SECONDS = perf_counter() - _t0
 
-EXAMPLES = [
+# The Lab 1 code, for the "Also time the Lab 1 code" checkbox. Its photo tiles are made
+# now as well, so both versions are timed warm. (On ZeroGPU each request runs in a
+# worker process, so a cache filled during a request is not kept.)
+sys.path.insert(0, str(HERE / "baseline"))
+import lab1_mosaic  # noqa: E402  (needs the baseline folder on the path)
+
+for _side in CELL_SIZES:
+    lab1_mosaic.photo_tiles(_side)
+
+EXAMPLES = [   # made once at startup; the first one is shown when the page opens
     [str(config.EXAMPLES_DIR / name), grid, style, config.DEFAULT_COLORS]
     for name, grid, style in [
-        ("astronaut.jpg", 32, "LEGO bricks"),
+        ("astronaut.jpg", config.APP_DEFAULT_GRID, "LEGO bricks"),
         ("astronaut.jpg", 48, "ASCII"),
         ("cat.jpg", 96, "Photo tiles"),
         ("coffee.jpg", 40, "Dots"),
@@ -74,7 +83,7 @@ EXAMPLES = [
         ("stained_glass.jpg", 64, "LEGO bricks"),
     ]
 ]
-START = "Upload an image or click one of the examples below."
+START = "Pick the settings and click **Make mosaic**, or click one of the examples below."
 Outputs = tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, str]   # what run returns
 STEP_NAMES = {"grid": "Cell colors", "palette": "k-means palette", "match": "Tile matching",
               "tiles": "Tile set (startup cache, or drawn for the k colors)",
@@ -147,11 +156,7 @@ def time_lab1(image: np.ndarray, work: np.ndarray, grid: tuple[int, int], cells:
     -------
     Lab1Times
     """
-    if str(HERE / "baseline") not in sys.path:
-        sys.path.insert(0, str(HERE / "baseline"))
-    import lab1_mosaic   # imported on first use only (it loads scikit-image)
-
-    exclude = f"{source}.jpg" if source else None     # Lab 1 named tiles by file name
+    exclude =f"{source}.jpg" if source else None     # Lab 1 named tiles by file name
     t0 = perf_counter()
     original, _, mosaic = lab1_mosaic.make_mosaic(image, cells, style, k, exclude=exclude)
     t1 = perf_counter()
@@ -237,17 +242,18 @@ def describe(result: MosaicResult, scores: dict[str, float], steps: list[tuple[s
                  f"{ms(lab1.mosaic)} ({lab1.mosaic / mosaic_time:.1f}× slower than Lab 8), "
                  f"MSE + SSIM {ms(lab1.metrics)} ({lab1.metrics / metric_time:.1f}× slower).")
         if result.style == config.PHOTO_TILES:
-            text += (" The first Lab 1 run for each cell size also re-reads and cuts the 7 "
-                     "photos; run it again to see the warm time.")
+            text += " Both versions use photo tiles made at startup, so both are timed warm."
         text += "\n\n"
     return text + ("Both scores compare the mosaic with the resized original. "
                    "Lower MSE is better; SSIM goes up to 1 (identical images).")
 
 
-@zero_gpu
 def run(path: str | None, cells: float, style: str, k: float,
         compare: bool = False) -> Outputs:
     """Make the mosaic for the current inputs.
+
+    User actions call it through ``run_request``; the examples are made with it
+    once, at startup.
 
     Parameters
     ----------
@@ -295,25 +301,33 @@ def run(path: str | None, cells: float, style: str, k: float,
     return result.original, segmented, result.mosaic, text
 
 
+# What user actions call. On ZeroGPU each call runs in a GPU worker and counts against
+# the visitor's daily ZeroGPU quota; everywhere else this is just ``run``.
+run_request = zero_gpu(run)
+
+
 with gr.Blocks(title="Image Mosaic Generator") as demo:
     gr.Markdown(
         "# Image Mosaic Generator\n"
         "Upload a picture and it gets rebuilt out of small tiles. The image is split into a grid, "
         "the mean color of every cell is matched to the closest tile (CIELAB, k-d tree), and the "
         "tiles are placed in one vectorized step. Lab 8 version: profiled, optimized and modular; "
-        "the time of every step is shown under the result."
+        "the time of every step is shown under the result.\n\n"
+        "Pick the settings and click **Make mosaic**. The examples at the bottom were made at "
+        "startup, so clicking them is instant. This demo runs on Hugging Face ZeroGPU: every "
+        "new mosaic uses a little of your daily ZeroGPU quota (more if you are logged in)."
     )
     with gr.Row():
         with gr.Column(scale=1):
-            image = gr.Image(EXAMPLES[0][0], type="filepath", image_mode=None,
-                             label="Input image", height=300)
-            grid = gr.Slider(config.APP_GRID_MIN, config.APP_GRID_MAX,
-                             value=config.APP_DEFAULT_GRID, step=config.APP_GRID_STEP,
+            # no default values here: the first example and its stored result are loaded
+            # when the page opens (Gradio preloads an example only if no input has a value)
+            image = gr.Image(type="filepath", image_mode=None, label="Input image", height=300)
+            grid = gr.Slider(config.APP_GRID_MIN, config.APP_GRID_MAX, step=config.APP_GRID_STEP,
                              label="Grid size", info="Number of tiles along the longer side")
-            tile_set = gr.Dropdown(list(config.STYLES), value="LEGO bricks", label="Tile set",
+            tile_set = gr.Dropdown(list(config.STYLES), label="Tile set",
                                    info="Photo tiles are small photos; the others use the k colors")
-            k = gr.Slider(config.MIN_COLORS, config.MAX_COLORS, value=config.DEFAULT_COLORS,
-                          step=1, label="Number of colors (k)",
+            k = gr.Slider(config.MIN_COLORS, config.MAX_COLORS, step=1,
+                          label="Number of colors (k)",
                           info="Color categories found by k-means (not used by Photo tiles)")
             compare = gr.Checkbox(False, label="Also time the Lab 1 code",
                                   info="Runs the old code on the same input for comparison")
@@ -329,14 +343,15 @@ with gr.Blocks(title="Image Mosaic Generator") as demo:
 
     inputs = [image, grid, tile_set, k, compare]
     outputs = [original, segmented, mosaic, info]
-    gr.Examples(EXAMPLES, inputs=inputs[:4], outputs=outputs, fn=run,
-                run_on_click=True, cache_examples=False)
+    # the examples are made once at startup and stored, so clicking one runs nothing;
+    # "eager" because Hugging Face sets lazy caching on ZeroGPU, which turns off the preload
+    gr.Examples(EXAMPLES, inputs=inputs[:4], outputs=outputs, fn=run, cache_examples=True,
+                cache_mode="eager", preload=0)
 
-    # update after every change (sliders when they are let go); a change made while a
-    # mosaic is being computed runs again afterwards with the new settings
-    gr.on([button.click, image.input, tile_set.select, grid.release, k.release, compare.input],
-          run, inputs, outputs, trigger_mode="always_last")
-    demo.load(run, inputs, outputs)   # show the first example's mosaic right away
+    # a new mosaic only on purpose (the button, a new upload or the Lab 1 checkbox),
+    # because each run counts against the visitor's ZeroGPU quota
+    gr.on([button.click, image.input, compare.input], run_request, inputs, outputs,
+          trigger_mode="always_last", api_name="make_mosaic")
 
 
 if __name__ == "__main__":
