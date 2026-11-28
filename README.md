@@ -160,7 +160,7 @@ The web framework is still **Gradio**, as in Lab 1.
 
 ## Deployment
 
-The demo runs on a free CPU Space (public, no login needed). To update it:
+The demo runs on a public ZeroGPU Space (no login needed). Free accounts cannot host Gradio apps on CPU hardware; ZeroGPU works because `run` in `app.py` has the `@spaces.GPU` decorator it needs. To update it:
 
 ```bash
 hf auth login                              # once, with a write token

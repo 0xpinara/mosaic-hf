@@ -5,4 +5,5 @@ opencv-python-headless==4.13.0.92
 pillow==12.3.0
 scikit-image==0.26.0        # SSIM check in metrics.py and the Lab 1 baseline
 scipy==1.18.1               # cKDTree for the color matching
-spaces==0.51.3              # only used on ZeroGPU hardware; a no-op elsewhere
+# "spaces" (for @spaces.GPU) is not listed: Hugging Face installs its own pinned
+# version on ZeroGPU Spaces, and app.py runs without it everywhere else.

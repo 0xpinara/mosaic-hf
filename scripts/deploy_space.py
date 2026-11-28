@@ -4,8 +4,10 @@
     python scripts/deploy_space.py --dry-run       (list what would be uploaded)
     python scripts/deploy_space.py                 (default Space: piax0x/mosaic-lab8)
 
-Creates the Space if it does not exist (Gradio SDK, free CPU hardware), makes
-sure it is public, and uploads only the files the app needs. README.md
+Creates the Space if it does not exist (Gradio SDK, ZeroGPU hardware), makes
+sure it is public, and uploads only the files the app needs. Free accounts
+cannot host Gradio apps on CPU hardware, but they can on ZeroGPU, which starts
+an app only if it has a ``@spaces.GPU`` function (``run`` in app.py). README.md
 carries the Space settings (SDK version, Python version, app file) in its
 front matter.
 """
@@ -55,7 +57,7 @@ def main() -> None:
         return
 
     api = HfApi()
-    api.create_repo(args.repo, repo_type="space", space_sdk="gradio", space_hardware="cpu-basic",
+    api.create_repo(args.repo, repo_type="space", space_sdk="gradio", space_hardware="zero-a10g",
                     private=False, exist_ok=True)
     api.update_repo_settings(args.repo, repo_type="space", private=False)   # open without login
     api.upload_folder(folder_path=ROOT, repo_id=args.repo, repo_type="space",
