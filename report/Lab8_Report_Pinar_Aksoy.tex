@@ -50,10 +50,10 @@ I also found two smaller problems: full-size float64 copies of the image (39\% o
 \section{Optimization strategy}
 I added the optimizations one at a time and checked that the mosaic stayed the same (512/32, notebook Section~2.1):
 \begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
-\item \textbf{No loop over the cells} (bottleneck 1): \LStageAMs{} $\to$ \LStageBMs~ms. This step is my vectorized Lab 1 code: one reshape gives the mean color of all cells, and \texttt{tiles[labels]} with one transpose places all tiles. A few large NumPy calls replace thousands of small ones.
-\item \textbf{k-d tree matching} (bottleneck 2): \LStageBMs{} $\to$ \LStageCMs~ms. I build a \texttt{scipy.spatial.cKDTree} on the $P$ tile colors once. A query then checks about $\log P$ tiles instead of all $P$, and needs no big temporary array.
-\item \textbf{Integral image for the cell colors}: \LStageCMs{} $\to$ \LStageDMs~ms. \texttt{cv2.integral} makes a summed-area table in one pass; then each cell sum is 4 lookups, with no float64 copy. The sums are exact integers, so the result does not change.
-\item \textbf{Caching} (bottleneck 3). \texttt{TileManager} reads the tile files once at startup and keeps the resized tiles, their CIELAB colors and the k-d tree for each cell size. A new grid size now takes \ColdNewMainMs~ms instead of \ColdBaseMainMs~ms.
+\item \textbf{No loop over the cells} (bottleneck 1): \LStageAMs{} $\to$ \LStageBMs~ms (\LStageBStep\x). This step is my vectorized Lab 1 code: one reshape gives the mean color of all cells, and \texttt{tiles[labels]} with one transpose places all tiles. A few large NumPy calls replace thousands of small ones.
+\item \textbf{k-d tree matching} (bottleneck 2): \LStageBMs{} $\to$ \LStageCMs~ms (\LStageCStep\x). I build a \texttt{scipy.spatial.cKDTree} on the $P$ tile colors once. A query then checks about $\log P$ tiles instead of all $P$, and needs no big temporary array.
+\item \textbf{Integral image for the cell colors}: \LStageCMs{} $\to$ \LStageDMs~ms (\LStageDStep\x). \texttt{cv2.integral} makes a summed-area table in one pass; then each cell sum is 4 lookups, with no float64 copy. The sums are exact, so the output stays the same.
+\item \textbf{Caching} (bottleneck 3). \texttt{TileManager} reads the tile files once at startup and keeps the resized tiles, their CIELAB colors and the k-d tree for each cell size. A new grid size now takes \ColdNewMainMs~ms instead of \ColdBaseMainMs~ms (\ColdSpeedMain\x).
 \item \textbf{Fewer float copies.} The color shift uses saturating uint8 \texttt{cv2.add} and \texttt{cv2.subtract}, the segmented view a nearest-neighbor resize, and SSIM OpenCV box filters on float32 (\SsimSpeedLarge\x{} faster at 1024~px, same value within $\SsimMaxDiff$).
 \end{enumerate}
 \noindent\begin{minipage}[t]{0.47\textwidth}
