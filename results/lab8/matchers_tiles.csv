@@ -1,0 +1,13 @@
+method,tiles,query_ms
+kdtree,64,0.432458
+matmul,64,0.161084
+broadcast,64,3.49383
+kdtree,592,0.50325
+matmul,592,1.37767
+broadcast,592,34.4633
+kdtree,2048,0.585833
+matmul,2048,5.06533
+broadcast,2048,85.0062
+kdtree,8192,0.58
+matmul,8192,19.7166
+broadcast,8192,

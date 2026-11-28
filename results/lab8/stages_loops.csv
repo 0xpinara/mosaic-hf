@@ -1,0 +1,13 @@
+size,grid,stage,ms,step_speedup,total_speedup
+256,16,Lab 1 loops (baseline),3.42653,,1
+256,16,1. no cell loop: Lab 1 vectorized,2.26838,1.51056,1.51056
+256,16,"2. k-d tree, cached tile colors",0.659511,3.43949,5.19556
+256,16,3. integral image = Lab 8,0.174951,3.76968,19.5856
+512,32,Lab 1 loops (baseline),13.7201,,1
+512,32,1. no cell loop: Lab 1 vectorized,9.07845,1.51128,1.51128
+512,32,"2. k-d tree, cached tile colors",2.53572,3.58023,5.41075
+512,32,3. integral image = Lab 8,0.55325,4.58331,24.7991
+1024,64,Lab 1 loops (baseline),55.4054,,1
+1024,64,1. no cell loop: Lab 1 vectorized,37.7669,1.46704,1.46704
+1024,64,"2. k-d tree, cached tile colors",9.44348,3.99925,5.86705
+1024,64,3. integral image = Lab 8,1.72077,5.48794,32.198

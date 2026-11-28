@@ -1,7 +1,8 @@
+# runtime: the package and the web app (this is what the Hugging Face Space installs)
 gradio==6.28.0
 numpy==2.4.4
 opencv-python-headless==4.13.0.92
 pillow==12.3.0
-scikit-image==0.26.0
-matplotlib==3.10.8
-spaces==0.51.3
+scikit-image==0.26.0        # SSIM check in metrics.py and the Lab 1 baseline
+scipy==1.18.1               # cKDTree for the color matching
+spaces==0.51.3              # only used on ZeroGPU hardware; a no-op elsewhere

@@ -1,0 +1,10 @@
+# development: profiling notebook, benchmarks, tests and deployment
+-r requirements.txt
+huggingface_hub==1.33.0
+ipykernel==7.4.0
+line_profiler==5.1.0
+matplotlib==3.10.8
+nbconvert==7.17.2
+nbformat==5.11.1
+pandas==3.1.1
+pytest==9.2.0

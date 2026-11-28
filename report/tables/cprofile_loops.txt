@@ -1,0 +1,9 @@
+471282 function calls in 0.346 seconds
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+    40960    0.119    0.000    0.119    0.000 {method 'reduce' of 'numpy.ufunc' objects}
+       20    0.096    0.005    0.346    0.017 lab1_mosaic.py:270(mosaic_loops)
+    20480    0.029    0.000    0.107    0.000 _methods.py:115(_mean)
+    20500    0.021    0.000    0.046    0.000 lab1_mosaic.py:63(to_lab)
+    20480    0.014    0.000    0.017    0.000 _methods.py:73(_count_reduce_items)
+    20500    0.012    0.000    0.012    0.000 {cvtColor}
+    20480    0.009    0.000    0.009    0.000 {method 'argmin' of 'numpy.ndarray' objects}

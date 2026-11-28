@@ -1,0 +1,4 @@
+stage,mosaics compared,bit-identical
+1. no cell loop: Lab 1 vectorized,21,True
+"2. k-d tree, cached tile colors",21,True
+3. integral image = Lab 8,21,True

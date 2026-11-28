@@ -1,0 +1,11 @@
+Total time: 0.217016 s
+Function: mosaic_loops
+Line #      Hits         Time  Per Hit   % Time  Line Contents
+   272        10          0.3      0.0      0.1      pal_lab = to_lab(pal)
+   273        10          0.0      0.0      0.0      out = np.empty_like(img)
+   274       330          0.1      0.0      0.0      for y in range(0, img.shape[0], cell):
+   275     10560          1.8      0.0      0.8          for x in range(0, img.shape[1], cell):
+   276     10240        112.8      0.0     52.0              color = to_lab(img[y:y + cell, x:x + cell].mean(axis=(0, 1)))
+   277     10240         95.1      0.0     43.8              best = np.argmin(((pal_lab - color) ** 2).sum(axis=1))
+   278     10240          6.9      0.0      3.2              out[y:y + cell, x:x + cell] = tiles[best]
+   279        10          0.0      0.0      0.0      return out

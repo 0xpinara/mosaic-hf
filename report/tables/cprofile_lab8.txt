@@ -1,0 +1,9 @@
+21742 function calls (21092 primitive calls) in 0.047 seconds
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+      150    0.009    0.000    0.009    0.000 {resize}
+       50    0.006    0.000    0.006    0.000 {integral}
+      600    0.004    0.000    0.004    0.000 {method 'reshape' of 'numpy.ndarray' objects}
+       50    0.004    0.000    0.007    0.000 mosaic_builder.py:129(segmented_view)
+      200    0.003    0.000    0.022    0.000 {method 'join' of '_thread._ThreadHandle' objects}
+   200/50    0.002    0.000    0.001    0.000 threading.py:981(run)
+      200    0.002    0.000    0.002    0.000 {built-in method _thread.start_joinable_thread}

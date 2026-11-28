@@ -8,3 +8,6 @@ venv/
 report/*.aux
 report/*.log
 report/*.out
+.pytest_cache/
+dist/
+report/*.synctex.gz

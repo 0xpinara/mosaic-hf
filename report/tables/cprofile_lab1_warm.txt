@@ -1,0 +1,9 @@
+3214 function calls (3212 primitive calls) in 0.607 seconds
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+      100    0.224    0.002    0.224    0.002 {method 'reduce' of 'numpy.ufunc' objects}
+       50    0.217    0.004    0.350    0.007 lab1_mosaic.py:85(classify)
+      200    0.078    0.000    0.078    0.000 {method 'repeat' of 'numpy.ndarray' objects}
+       50    0.026    0.001    0.600    0.012 lab1_mosaic.py:236(make_mosaic)
+      150    0.022    0.000    0.022    0.000 {method 'astype' of 'numpy.ndarray' objects}
+      100    0.011    0.000    0.011    0.000 _methods.py:96(_clip)
+       50    0.010    0.000    0.010    0.000 {method 'argmin' of 'numpy.ndarray' objects}

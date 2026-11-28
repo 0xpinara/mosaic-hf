@@ -1,0 +1,13 @@
+method,cells,query_ms
+kdtree,256,0.0914999
+matmul,256,0.105625
+broadcast,256,1.97587
+kdtree,1024,0.215583
+matmul,1024,0.414416
+broadcast,1024,7.94112
+kdtree,4096,0.491
+matmul,4096,1.645
+broadcast,4096,33.0542
+kdtree,16384,1.57017
+matmul,16384,5.94812
+broadcast,16384,136.475

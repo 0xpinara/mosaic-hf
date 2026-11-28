@@ -1,0 +1,216 @@
+Timer unit: 0.001 s
+
+Total time: 0.169831 s
+File: /Users/pa/mosaic-hf/mosaic_generator/mosaic_builder.py
+Function: MosaicBuilder.build at line 263
+
+Line #      Hits         Time  Per Hit   % Time  Line Contents
+==============================================================
+   263                                               def build(self, image: np.ndarray,
+   264                                                         exclude: str | Iterable[str] | None = None) -> MosaicResult:
+   265                                                   """Make a mosaic and keep all intermediate results.
+   266                                           
+   267                                                   Steps: crop to the grid, mean color of every cell (integral image),
+   268                                                   nearest tile in CIELAB (k-d tree), then one gather that places all
+   269                                                   tiles. Photo tiles are then moved toward their cell colors.
+   270                                           
+   271                                                   Parameters
+   272                                                   ----------
+   273                                                   image : np.ndarray
+   274                                                       RGB, gray or RGBA image, shape (H, W[, C]).
+   275                                                   exclude : str or iterable of str, optional
+   276                                                       Tile sources to leave out (Photo tiles only), for example the
+   277                                                       photo that is being rebuilt.
+   278                                           
+   279                                                   Returns
+   280                                                   -------
+   281                                                   MosaicResult
+   282                                           
+   283                                                   Raises
+   284                                                   ------
+   285                                                   InvalidInputError
+   286                                                       If the image is not valid or too small for the grid.
+   287                                                   """
+   288       200          0.2      0.0      0.1          watch = Stopwatch()
+   289       200          2.2      0.0      1.3          original, cell = crop_to_grid(check_image(image), self.grid_size)
+   290       200          0.0      0.0      0.0          rows, cols = self.grid_size
+   291       200         29.0      0.1     17.1          colors = cell_means(original, cell)
+   292       200          4.3      0.0      2.5          colors_lab = rgb_to_lab(colors).reshape(-1, 3)
+   293       200          0.3      0.0      0.2          watch.lap("grid")
+   294                                           
+   295       200          0.0      0.0      0.0          if self.style == config.PHOTO_TILES:
+   296       200          1.0      0.0      0.6              tileset = self.tile_manager.tiles(cell)        # cached; resized on first use
+   297       200          0.2      0.0      0.1              watch.lap("tiles")
+   298       200         70.4      0.4     41.4              labels = self.tile_manager.match(colors_lab, cell, exclude).reshape(rows, cols)
+   299       200          0.3      0.0      0.2              watch.lap("match")
+   300       200          0.0      0.0      0.0              tile_colors = tileset.mean_rgb
+   301       200         21.0      0.1     12.4              mosaic = assemble_cells(tileset.images, labels)
+   302       200          0.0      0.0      0.0              if self.color_shift:
+   303       200          1.9      0.0      1.1                  delta = self.color_shift * (colors - tile_colors[labels])
+   304       200         38.1      0.2     22.4                  mosaic = shift_toward(mosaic, delta, cell)
+   305                                                   else:
+   306                                                       tile_colors = kmeans_palette(colors, self.n_colors)
+   307                                                       watch.lap("palette")
+   308                                                       matcher = make_matcher(rgb_to_lab(tile_colors), self.matcher)
+   309                                                       labels = matcher.query(colors_lab).reshape(rows, cols)
+   310                                                       watch.lap("match")
+   311                                                       tiles = self._patterns.render(self.style, tile_colors, cell)
+   312                                                       watch.lap("tiles")
+   313                                                       mosaic = assemble_cells(tiles, labels)
+   314       200          0.3      0.0      0.2          watch.lap("assemble")
+   315                                           
+   316       400          0.4      0.0      0.3          return MosaicResult(original=original, mosaic=mosaic, labels=labels,
+   317       200          0.0      0.0      0.0                              cell_colors=colors, tile_colors=tile_colors, cell_shape=cell,
+   318       200          0.0      0.0      0.0                              style=self.style, timings=watch.laps)
+
+Total time: 0.070141 s
+File: /Users/pa/mosaic-hf/mosaic_generator/tile_manager.py
+Function: TileManager.match at line 187
+
+Line #      Hits         Time  Per Hit   % Time  Line Contents
+==============================================================
+   187                                               def match(self, colors_lab: np.ndarray, cell_shape: tuple[int, int],
+   188                                                         exclude: str | Iterable[str] | None = None) -> np.ndarray:
+   189                                                   """Index of the closest tile for every color (distance in CIELAB).
+   190                                           
+   191                                                   Parameters
+   192                                                   ----------
+   193                                                   colors_lab : np.ndarray
+   194                                                       Query colors in CIELAB, shape (N, 3).
+   195                                                   cell_shape : tuple of int
+   196                                                       ``(cell_h, cell_w)``: selects the tile colors at this size.
+   197                                                   exclude : str or iterable of str, optional
+   198                                                       Source names whose tiles must not be used. Unknown names are
+   199                                                       ignored.
+   200                                           
+   201                                                   Returns
+   202                                                   -------
+   203                                                   np.ndarray
+   204                                                       int, shape (N,): indices into ``tiles(cell_shape)``.
+   205                                           
+   206                                                   Raises
+   207                                                   ------
+   208                                                   InvalidInputError
+   209                                                       If the exclusion leaves no tiles.
+   210                                                   """
+   211       200          0.1      0.0      0.2          colors_lab = np.asarray(colors_lab, dtype=np.float32).reshape(-1, 3)
+   212       200          0.8      0.0      1.1          entry = self._entry(cell_shape)
+   213       200          0.3      0.0      0.4          key = self._exclude_key(exclude)
+   214       400          0.1      0.0      0.1          with self._lock:
+   215       200          0.0      0.0      0.1              cached = entry.matchers.get(key)
+   216       200          0.0      0.0      0.0          if cached is None:
+   217                                                       cached = self._build_matcher(entry.tileset, key)
+   218                                                       with self._lock:
+   219                                                           cached = entry.matchers.setdefault(key, cached)
+   220       200          0.0      0.0      0.1          matcher, index = cached
+   221       200         68.6      0.3     97.8          nearest = matcher.query(colors_lab)
+   222       200          0.2      0.0      0.3          return nearest if index is None else index[nearest]
+
+Total time: 0.028787 s
+File: /Users/pa/mosaic-hf/mosaic_generator/image_processor.py
+Function: cell_means at line 402
+
+Line #      Hits         Time  Per Hit   % Time  Line Contents
+==============================================================
+   402                                           def cell_means(image: np.ndarray, cell_shape: tuple[int, int]) -> np.ndarray:
+   403                                               """Mean color of every cell, from an integral image (summed-area table).
+   404                                           
+   405                                               ``cv2.integral`` makes one pass over the pixels. After that, each cell
+   406                                               sum is ``S[bottom, right] - S[top, right] - S[bottom, left] + S[top, left]``,
+   407                                               and strided slicing reads these four corners for all cells at once.
+   408                                               The sums are exact integers, so the result equals
+   409                                               ``image.reshape(...).mean(axis=(1, 3))`` (the Lab 1 code) but needs no
+   410                                               float copy of the whole image. The table uses int32, which is 2x faster
+   411                                               than float64. For images so large that int32 could overflow (over
+   412                                               8.4 million pixels), two integer sums (first over the rows of each cell,
+   413                                               then over its columns) give the same exact result without a full-size
+   414                                               table.
+   415                                           
+   416                                               Parameters
+   417                                               ----------
+   418                                               image : np.ndarray
+   419                                                   uint8, shape (rows * cell_h, cols * cell_w, 3).
+   420                                               cell_shape : tuple of int
+   421                                                   ``(cell_h, cell_w)``.
+   422                                           
+   423                                               Returns
+   424                                               -------
+   425                                               np.ndarray
+   426                                                   float64, shape (rows, cols, 3).
+   427                                               """
+   428       200          0.2      0.0      0.8      rows, cols = _grid_of(image, cell_shape)
+   429       200          0.0      0.0      0.1      ch, cw = cell_shape
+   430       200          0.0      0.0      0.1      h, w, c = image.shape
+   431       200          0.0      0.0      0.2      if h * w * 255 < 2 ** 31:
+   432       200         26.6      0.1     92.5          corners = cv2.integral(image, sdepth=cv2.CV_32S)[::ch, ::cw].astype(np.float64)
+   433       200          1.5      0.0      5.3          sums = corners[1:, 1:] - corners[:-1, 1:] - corners[1:, :-1] + corners[:-1, :-1]
+   434                                               else:
+   435                                                   row_sums = image.reshape(rows, ch, w * c).sum(axis=1, dtype=np.uint64)
+   436                                                   sums = row_sums.reshape(rows, cols, cw, c).sum(axis=2).astype(np.float64)
+   437       200          0.3      0.0      1.1      return sums / (ch * cw)
+
+Total time: 0.037666 s
+File: /Users/pa/mosaic-hf/mosaic_generator/mosaic_builder.py
+Function: shift_toward at line 100
+
+Line #      Hits         Time  Per Hit   % Time  Line Contents
+==============================================================
+   100                                           def shift_toward(mosaic: np.ndarray, delta: np.ndarray, cell_shape: tuple[int, int]) -> np.ndarray:
+   101                                               """Add one color offset per cell: ``clip(mosaic + round(delta), 0, 255)``.
+   102                                           
+   103                                               The rounded offsets are split into a positive and a negative uint8
+   104                                               part and spread over their cells with ``expand_cells``. Then a
+   105                                               saturating ``cv2.add`` and ``cv2.subtract`` give the clipped sum in
+   106                                               uint8, with no float copy of the image. Lab 1 made two float64 copies
+   107                                               of the full image for this step.
+   108                                           
+   109                                               Parameters
+   110                                               ----------
+   111                                               mosaic : np.ndarray
+   112                                                   uint8, shape (rows * cell_h, cols * cell_w, 3).
+   113                                               delta : np.ndarray
+   114                                                   float, shape (rows, cols, 3): offset per cell and channel.
+   115                                               cell_shape : tuple of int
+   116                                                   ``(cell_h, cell_w)``.
+   117                                           
+   118                                               Returns
+   119                                               -------
+   120                                               np.ndarray
+   121                                                   uint8, same shape as ``mosaic``.
+   122                                               """
+   123       200          0.2      0.0      0.5      offset = np.rint(delta)
+   124       200         14.0      0.1     37.1      up = expand_cells(np.clip(offset, 0, 255).astype(np.uint8), cell_shape)
+   125       200         14.3      0.1     38.0      down = expand_cells(np.clip(-offset, 0, 255).astype(np.uint8), cell_shape)
+   126       200          9.2      0.0     24.4      return cv2.subtract(cv2.add(mosaic, up), down)
+
+Total time: 0.028116 s
+File: /Users/pa/mosaic-hf/mosaic_generator/mosaic_builder.py
+Function: segmented_view at line 129
+
+Line #      Hits         Time  Per Hit   % Time  Line Contents
+==============================================================
+   129                                           def segmented_view(cell_rgb: np.ndarray, cell_shape: tuple[int, int],
+   130                                                              line_value: int = config.GRID_LINE_VALUE) -> np.ndarray:
+   131                                               """Every cell filled with the color of its tile, plus dark grid lines.
+   132                                           
+   133                                               Parameters
+   134                                               ----------
+   135                                               cell_rgb : np.ndarray
+   136                                                   Shape (rows, cols, 3), RGB 0..255.
+   137                                               cell_shape : tuple of int
+   138                                                   ``(cell_h, cell_w)``.
+   139                                               line_value : int
+   140                                                   Gray level of the grid lines.
+   141                                           
+   142                                               Returns
+   143                                               -------
+   144                                               np.ndarray
+   145                                                   uint8, shape (rows * cell_h, cols * cell_w, 3).
+   146                                               """
+   147       200          1.7      0.0      6.2      flat = np.clip(cell_rgb, 0, 255).round().astype(np.uint8)
+   148       200         12.2      0.1     43.3      view = expand_cells(flat, cell_shape)
+   149       200          0.1      0.0      0.2      ch, cw = cell_shape
+   150       200         13.6      0.1     48.3      view[::ch] = view[:, ::cw] = line_value
+   151       200          0.5      0.0      1.9      view[-1] = view[:, -1] = line_value
+   152       200          0.0      0.0      0.1      return view
+

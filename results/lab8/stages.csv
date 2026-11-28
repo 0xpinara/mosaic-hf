@@ -1,0 +1,19 @@
+size,grid,stage,ms,step_speedup,total_speedup
+256,16,Lab 1 vectorized,3.00959,,1
+256,16,1. tiles + features cached,2.96318,1.01566,1.01566
+256,16,2. k-d tree matching,1.36614,2.16902,2.20299
+256,16,3. integral-image cell means,0.876651,1.55836,3.43305
+256,16,4. uint8 color shift,0.49771,1.76137,6.04687
+256,16,5. fast segmented view = Lab 8,0.350702,1.41918,8.5816
+512,32,Lab 1 vectorized,11.8857,,1
+512,32,1. tiles + features cached,11.8842,1.00013,1.00013
+512,32,2. k-d tree matching,5.11753,2.32225,2.32255
+512,32,3. integral-image cell means,3.1681,1.61533,3.75169
+512,32,4. uint8 color shift,1.45563,2.17644,8.16535
+512,32,5. fast segmented view = Lab 8,0.798814,1.82224,14.8792
+1024,64,Lab 1 vectorized,48.9146,,1
+1024,64,1. tiles + features cached,48.502,1.00851,1.00851
+1024,64,2. k-d tree matching,20.4932,2.36674,2.38687
+1024,64,3. integral-image cell means,12.4845,1.64149,3.91802
+1024,64,4. uint8 color shift,5.32984,2.34238,9.17749
+1024,64,5. fast segmented view = Lab 8,2.70404,1.97106,18.0894

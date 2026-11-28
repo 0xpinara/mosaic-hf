@@ -1,0 +1,6 @@
+stage,same tiles in every cell,max pixel change
+1. tiles + features cached,True,0
+2. k-d tree matching,True,0
+3. integral-image cell means,True,0
+4. uint8 color shift,True,1
+5. fast segmented view = Lab 8,True,0

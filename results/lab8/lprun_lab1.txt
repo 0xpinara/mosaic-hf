@@ -1,0 +1,63 @@
+Timer unit: 0.001 s
+
+Total time: 0.370341 s
+File: /Users/pa/mosaic-hf/baseline/lab1_mosaic.py
+Function: make_mosaic at line 236
+
+Line #      Hits         Time  Per Hit   % Time  Line Contents
+==============================================================
+   236                                           def make_mosaic(image, grid=32, tile_set="LEGO bricks", k=16, exclude=None):
+   237                                               """Returns the resized original, the segmented image and the mosaic.
+   238                                               exclude is the file name of the input if it is one of the example photos,
+   239                                               so that Photo tiles never rebuild a photo out of pieces of itself."""
+   240        30          1.0      0.0      0.3      img, cell = preprocess(image, grid)
+   241        30         63.1      2.1     17.0      colors = cell_colors(img, cell)
+   242                                           
+   243        30          0.0      0.0      0.0      if tile_set == "Photo tiles":
+   244        30          0.0      0.0      0.0          tiles, pal, source = photo_tiles(cell)
+   245        30          0.0      0.0      0.0          if exclude:
+   246        30          0.8      0.0      0.2              tiles, pal = tiles[source != exclude], pal[source != exclude]
+   247        30        214.4      7.1     57.9          labels = classify(colors, pal)
+   248        30          9.9      0.3      2.7          mosaic = assemble(tiles, labels).astype(np.float32)
+   249                                                   # move each patch 40% of the way toward the color of the cell it replaces
+   250        30          0.4      0.0      0.1          shift = 0.4 * (colors - pal[labels])
+   251        30         40.2      1.3     10.8          mosaic += shift.repeat(cell, axis=0).repeat(cell, axis=1)
+   252        30         15.6      0.5      4.2          mosaic = np.clip(mosaic, 0, 255).round().astype(np.uint8)
+   253                                               else:
+   254                                                   pal = palette(colors, k)
+   255                                                   labels = classify(colors, pal)
+   256                                                   mosaic = assemble(make_tiles(tile_set, pal, cell), labels)
+   257                                           
+   258                                               # segmented image: every cell in the color of its category, with grid lines
+   259        30          0.5      0.0      0.1      seg = np.clip(pal[labels], 0, 255).round().astype(np.uint8)
+   260        30         22.4      0.7      6.0      seg = seg.repeat(cell, axis=0).repeat(cell, axis=1)
+   261        30          2.0      0.1      0.5      seg[::cell] = seg[:, ::cell] = 40
+   262        30          0.1      0.0      0.0      seg[-1] = seg[:, -1] = 40
+   263        30          0.0      0.0      0.0      return img, seg, mosaic
+
+Total time: 0.214366 s
+File: /Users/pa/mosaic-hf/baseline/lab1_mosaic.py
+Function: classify at line 85
+
+Line #      Hits         Time  Per Hit   % Time  Line Contents
+==============================================================
+    85                                           def classify(colors, pal):
+    86                                               """Index of the closest palette color for every cell -> (rows, cols).
+    87                                               (cells, 1, 3) minus (1, k, 3) gives every distance at once."""
+    88        30          1.0      0.0      0.5      a = to_lab(colors.reshape(-1, 3))
+    89        30          0.5      0.0      0.2      b = to_lab(pal)
+    90        30        206.7      6.9     96.4      dist = ((a[:, None, :] - b[None, :, :]) ** 2).sum(axis=2)
+    91        30          6.1      0.2      2.8      return dist.argmin(axis=1).reshape(colors.shape[:2])
+
+Total time: 0.063079 s
+File: /Users/pa/mosaic-hf/baseline/lab1_mosaic.py
+Function: cell_colors at line 54
+
+Line #      Hits         Time  Per Hit   % Time  Line Contents
+==============================================================
+    54                                           def cell_colors(img, cell):
+    55                                               """Mean RGB color of every cell -> (rows, cols, 3).
+    56                                               After the reshape the pixels of one cell are on axes 1 and 3."""
+    57        30          0.0      0.0      0.0      rows, cols = img.shape[0] // cell, img.shape[1] // cell
+    58        30         63.1      2.1    100.0      return img.reshape(rows, cell, cols, cell, 3).mean(axis=(1, 3))
+

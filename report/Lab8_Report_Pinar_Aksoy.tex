@@ -1,0 +1,151 @@
+\documentclass[10pt]{article}
+\usepackage[letterpaper, margin=0.65in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{fancyvrb}
+\usepackage{array}
+\usepackage[font=small, labelfont=bf, skip=3pt]{caption}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Lab 8: Profiling and Optimizing the Image Mosaic Generator}, pdfauthor={Pinar Aksoy}}
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{7pt}{2pt}
+\titlespacing*{\paragraph}{0pt}{3pt}{0.6em}
+\setlength{\parskip}{1.5pt}
+\setlength{\emergencystretch}{2em}
+\setlength{\textfloatsep}{8pt}
+\setlength{\intextsep}{6pt}
+\setlength{\abovecaptionskip}{2pt}
+\graphicspath{{../results/lab8/}}
+\fvset{fontsize=\scriptsize, frame=leftline, framesep=6pt, rulecolor=\color{black!40}}
+\newcommand{\x}{$\times$}
+\input{numbers.tex}
+\makeatletter\newcommand{\rows}[1]{\@@input #1 }\makeatother  % table rows (primitive input works inside tabular)
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Lab 8: Profiling and Optimizing the Image Mosaic Generator}\\[3pt]
+  Pinar Aksoy \quad CS5130, Fall 2026 \quad Code: \url{https://github.com/0xpinara/mosaic-hf}\\[1pt]
+  Live demo: \url{https://huggingface.co/spaces/piax0x/mosaic-lab8}
+\end{center}
+
+\section{Executive summary}
+I profiled my Lab 1 mosaic generator, made it faster and split it into the package \texttt{mosaic\_generator}. \textbf{Baseline:} the loop version of my Lab 1 code (\texttt{mosaic\_loops} in \texttt{baseline/lab1\_mosaic.py}), which I wrote for the Lab 1 speed comparison. The course staff allowed it as the baseline, because Lab 1 already required vectorized code. As they asked, I also compare with my vectorized Lab 1 code (\texttt{make\_mosaic}). All timings use the Photo tiles mode.
+
+The main optimizations are: no Python loop over the cells, a k-d tree for the color matching, cell colors from an integral image, and tiles cached in memory. Doing the same work as the baseline, Lab 8 is \textbf{\SpeedMain\x{} faster at $512\times512$ / $32\times32$} (\BaseMainMs~ms $\to$ \NewMainMs~ms), and all mosaics are bit-identical. Against my vectorized Lab 1 code, it is \VecSpeedMain\x{} faster.
+
+\section{Profiling analysis}
+\textbf{Test suite.} The 7 example photos, cropped to squares of 256, 512 and 1024~px, with $16\times16$, $32\times32$ and $64\times64$ grids (512/32 = $512\times512$ image, $32\times32$ grid). The tiles are 592 photo tiles cut from the same photos; as in Lab 1, a photo never uses its own tiles. I time 7 images $\times$ 5 runs per configuration after one warm-up and report the mean (\EnvCPU, Python \EnvPython). Lab 1's \texttt{SIZE} constant is set to the image size, so all versions cut the same cells. cProfile of the baseline (20 calls, \texttt{astronaut.jpg}, 512/32):
+\VerbatimInput{tables/cprofile_loops.txt}
+\textbf{Top 3 bottlenecks} (line\_profiler output in Appendix~B):
+\begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+\item \textbf{The Python loop over the cells.} The loop makes about 23 function calls per cell (\texttt{mean}, \texttt{to\_lab}, \texttt{sum}, \texttt{argmin}, \dots), and each call works on a tiny array (one $16\times16$ cell). So the fixed cost of each call dominates: about 13~\textmu s per cell, 1024 times. The line that gets the cell's mean color in CIELAB takes 52\% of the time.
+\item \textbf{Brute-force color matching.} Every cell is compared with every tile, so the work grows with cells $\times$ tiles ($1024\times528$ distances for \texttt{astronaut.jpg}). This line takes 44\% of the baseline time. My vectorized Lab 1 code does it with one broadcast that writes a 6.5~MB temporary array ($1024\times528\times3$ float32) on every call, and spends 58\% of its time there.
+\item \textbf{Repeated tile loading.} Lab 1 caches the tiles by cell size, so every new grid size reads, decodes and cuts the 7 photos again. The first \texttt{make\_mosaic} call at 512/32 takes \ColdBaseMainMs~ms instead of \VecBaseMainMs~ms.
+\end{enumerate}
+I also found two smaller problems: full-size float64 copies of the image (39\% of the vectorized code) and SSIM, which took 81\% of every request in the Lab 1 app.
+
+\section{Optimization strategy}
+I added the optimizations one at a time and checked that the mosaic stayed the same (512/32, notebook Section~2.1):
+\begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+\item \textbf{No loop over the cells} (bottleneck 1): \LStageAMs{} $\to$ \LStageBMs~ms. This step is my vectorized Lab 1 code: one reshape gives the mean color of all cells, and \texttt{tiles[labels]} with one transpose places all tiles. A few large NumPy calls replace thousands of small ones.
+\item \textbf{k-d tree matching} (bottleneck 2): \LStageBMs{} $\to$ \LStageCMs~ms. I build a \texttt{scipy.spatial.cKDTree} on the $P$ tile colors once. A query then checks about $\log P$ tiles instead of all $P$, and needs no big temporary array.
+\item \textbf{Integral image for the cell colors}: \LStageCMs{} $\to$ \LStageDMs~ms. \texttt{cv2.integral} makes a summed-area table in one pass; then each cell sum is 4 lookups, with no float64 copy. The sums are exact integers, so the result does not change.
+\item \textbf{Caching} (bottleneck 3). \texttt{TileManager} reads the tile files once at startup and keeps the resized tiles, their CIELAB colors and the k-d tree for each cell size. A new grid size now takes \ColdNewMainMs~ms instead of \ColdBaseMainMs~ms.
+\item \textbf{Fewer float copies.} The color shift uses saturating uint8 \texttt{cv2.add} and \texttt{cv2.subtract}, the segmented view a nearest-neighbor resize, and SSIM OpenCV box filters on float32 (\SsimSpeedLarge\x{} faster at 1024~px, same value within $\SsimMaxDiff$).
+\end{enumerate}
+\noindent\begin{minipage}[t]{0.47\textwidth}
+\begin{Verbatim}
+# before (Lab 1 baseline): one cell at a time
+for y in range(0, img.shape[0], cell):
+    for x in range(0, img.shape[1], cell):
+        color = to_lab(img[y:y+cell, x:x+cell].mean(axis=(0, 1)))
+        best = np.argmin(((pal_lab - color) ** 2).sum(axis=1))
+        out[y:y+cell, x:x+cell] = tiles[best]
+\end{Verbatim}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.51\textwidth}
+\begin{Verbatim}
+# after (Lab 8): all cells at once; the tree is cached
+S = cv2.integral(img)[::c, ::c]           # 4 corners per cell
+colors = (S[1:,1:] - S[:-1,1:] - S[1:,:-1] + S[:-1,:-1]) / (c*c)
+labels = tree.query(rgb_to_lab(colors).reshape(-1, 3))[1]
+mosaic = tiles[labels.reshape(rows, cols)]       # (rows, cols, c, c, 3)
+mosaic = mosaic.transpose(0, 2, 1, 3, 4).reshape(H, W, 3)
+\end{Verbatim}
+\end{minipage}
+
+\section{Performance results}
+\begin{table}[!htb]
+  \centering
+  \caption{Mean time per mosaic (7 images $\times$ 5 runs). Lab 8 does the same work as the baseline (no color shift). All 9 configurations are in Table~A1.}
+  \label{tab:time}
+  \small
+  \begin{tabular}{ccrrr}
+    \toprule
+    Image size & Grid size & Baseline time (s) & Lab 8 time (s) & Speedup \\
+    \midrule
+    \rows{tables/timing_required.tex}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\textwidth]{fig_time_speedup.png}
+  \caption{Execution time (top, log scale) and speedup (bottom) against the baseline. * = the three required configurations.}
+  \label{fig:time}
+\end{figure}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\textwidth]{fig_scaling.png}
+  \caption{Scaling with the grid size (x axis) and the image size (panels).}
+  \label{fig:scaling}
+\end{figure}
+
+The speedup grows with the grid size, because the baseline pays a fixed cost for every cell. It drops for bigger images, because more of the time is then per-pixel work that both versions must do. Over all 9 configurations it is \SpeedMin--\SpeedMax\x. From $16\times16$ to $64\times64$ at 256~px, the baseline time grows \GrowthBaseSmall\x{} but Lab 8 only \GrowthNewSmall\x{} (Figure~\ref{fig:scaling}). Against my vectorized Lab 1 code, with the color shift and the segmented view on both sides, Lab 8 is \VecSpeedSmall\x, \VecSpeedMain\x{} and \VecSpeedLarge\x{} faster for the three configurations (Table~A1).
+
+\textbf{Correctness check.} All 63 test mosaics (9 configurations $\times$ 7 images) are bit-identical to the baseline (MSE = 0). Against the vectorized code, \SameTilePct\% of the cells get the same tile, and pixels differ by at most \MaxPixelDiff{} gray level because of rounding in the color shift (MSE \MosaicMseMean).
+
+\section{Code quality improvements}
+I split the 277-line \texttt{mosaic.py} into the required modules: \texttt{config.py} (all constants), \texttt{utils.py} (errors, timer, color conversion, matchers), \texttt{image\_processor.py} (loading, resizing, grid operations), \texttt{tile\_manager.py} (\texttt{TileManager}: tile loading, caching, features), \texttt{mosaic\_builder.py} (\texttt{MosaicBuilder}: the pipeline) and \texttt{metrics.py} (MSE, SSIM). \texttt{app.py} now only builds the interface.
+
+{\sloppy \textbf{Benefits.} Each module has one job and can be tested alone: 71 unit tests check every step and compare the whole output with both Lab 1 versions. All settings are in \texttt{config.py}, every function has type hints and a docstring, and bad input raises a clear \texttt{InvalidInputError} instead of a NumPy error deep in the code.\par}
+
+{\sloppy \textbf{Design patterns.} \emph{Facade}: \texttt{MosaicBuilder} hides the modules behind \texttt{create\_mosaic} and \texttt{compute\_similarity}. \emph{Strategy}: three matchers (broadcast, matmul, k-d tree) share one interface. \emph{Caching}: an LRU cache for each cell size.\par}
+
+\section{Challenges and lessons learned}
+\textbf{Challenges.} My vectorized Lab 1 code was already fast, so against it the gains had to come from better algorithms, not from removing loops. Threads (only 10--20\% faster, and slower on small images) and five other nearest-neighbor searches did not beat the final version (notebook Section~5.3). Some tiles have exactly the same color, so the k-d tree first picked a different but equally close tile; merging duplicate colors fixed this. Timing was also tricky: when Lab 1 and Lab 8 ran in strict alternation, Lab 8 was up to 20\% slower, so I time each version in its own block.
+
+\textbf{Trade-offs.} Lab 8 does more work at startup: it loads the tiles in \StartupMs~ms, and the app then resizes them for all 14 grid sizes (about 0.2~s more) and keeps about 46~MB in memory. In return, no request has to wait for a cold cache. The k-d tree compares distances in float64 (Lab 1 used float32), so a very rare near-tie could pick another tile; this never happened in my tests.
+
+\textbf{Key takeaways.} Profile first: the slow parts were thousands of tiny NumPy calls, one huge broadcast and, in the app, the SSIM metric. Vectorized code is not always fast code: the k-d tree and the integral image gave most of the speedup. Check the output after every change.
+
+\clearpage
+\appendix
+\section*{Appendix A: All 9 configurations}
+\begin{table}[!htb]
+  \centering\small
+  \caption*{\textbf{Table A1.} Mean ms per mosaic over 35 runs (7 images $\times$ 5). Left: against the baseline (same work). Right: against the vectorized Lab 1 code (full pipeline).}
+  \begin{tabular}{cc rrr rrr}
+    \toprule
+    & & \multicolumn{3}{c}{Lab 1 loops vs Lab 8} & \multicolumn{3}{c}{Lab 1 vectorized vs Lab 8} \\
+    \cmidrule(lr){3-5}\cmidrule(lr){6-8}
+    Image & Grid & Loops & Lab 8 & Speedup & Vectorized & Lab 8 & Speedup \\
+    \midrule
+    \rows{tables/timing_both.tex}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section*{Appendix B: line\_profiler output (512/32)}
+\textbf{Baseline} (\texttt{mosaic\_loops}, 10 calls; time in ms):
+\VerbatimInput{tables/lprun_loops.txt}
+\textbf{Vectorized Lab 1} (\texttt{classify}, 30 calls; time in ms):
+\VerbatimInput{tables/lprun_lab1.txt}
+The full profiler output is in \texttt{profiling\_analysis.ipynb}.
+
+\end{document}

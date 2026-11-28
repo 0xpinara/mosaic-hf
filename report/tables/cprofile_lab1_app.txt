@@ -1,0 +1,7 @@
+9102 function calls (9071 primitive calls) in 1.629 seconds
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+       10    0.000    0.000    1.288    0.129 lab1_mosaic.py:229(ssim)
+    40/10    0.223    0.006    1.288    0.129 _structural_similarity.py:15(structural_similarity)
+      150    0.001    0.000    1.072    0.007 _filters.py:1552(uniform_filter)
+      300    0.001    0.000    1.054    0.004 _filters.py:1501(uniform_filter1d)
+      300    1.052    0.004    1.052    0.004 {built-in method scipy.ndimage._nd_image.uniform_filter1d}

@@ -1,0 +1,16 @@
+Total time: 0.02646 s
+Function: photo_tiles
+Line #      Hits         Time  Per Hit   % Time  Line Contents
+   180         1          0.0      0.0      0.0      patches, names = [], []
+   181         8          0.3      0.0      0.9      for path in sorted(glob.glob(os.path.join(EXAMPLES, "*.jpg"))):
+   182         7         16.2      2.3     61.4          img = cv2.cvtColor(cv2.imread(path), cv2.COLOR_BGR2RGB)
+   183         7          0.0      0.0      0.0          s = 512 / min(img.shape[:2])
+   184         7          7.3      1.0     27.5          img = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+   185         7          0.0      0.0      0.0          r, c = img.shape[0] // 64, img.shape[1] // 64
+   186         7          0.0      0.0      0.0          img = img[:r * 64, :c * 64]
+   187         7          0.4      0.1      1.6          patches.append(img.reshape(r, 64, c, 64, 3).swapaxes(1, 2).reshape(-1, 64, 64, 3))
+   188         7          0.0      0.0      0.1          names += [os.path.basename(path)] * (r * c)
+   189         1          0.0      0.0      0.0      interp = cv2.INTER_AREA if cell < 64 else cv2.INTER_CUBIC
+   190       595          0.9      0.0      3.5      tiles = np.array([cv2.resize(p, (cell, cell), interpolation=interp)
+   191       594          0.4      0.0      1.4                        for p in np.concatenate(patches)])
+   192         1          0.9      0.9      3.5      return tiles, tiles.mean(axis=(1, 2)), np.array(names)
